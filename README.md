@@ -1,4 +1,4 @@
-# OrangeFox Recovery for the Infinix Smart 9 HD (X6532C)
+# OrangeFox Recovery for the Infinix Smart 9 HD (X6532C) — DFE build
 
 OrangeFox Recovery device tree for the **Infinix Smart 9 HD / X6532C**, MediaTek
 MT6765, Android 12 (Go), A/B + Virtual A/B.
@@ -6,19 +6,21 @@ MT6765, Android 12 (Go), A/B + Virtual A/B.
 > This is **not** for the Infinix Smart 9 (X6532) — that model is a Helio G81 /
 > MT6769Z, with a different chipset and partition layout.
 
+This is the **auto-DFE** variant (`OF_AUTO_DFE=1`, `FOX_VARIANT=auto-dfe`).
+FBE/metadata decryption is replaced by **DFE (Disable Force Encryption)**: the
+`/data` encryption flags are removed from the fstab, so Android mounts `/data`
+unencrypted and recovery does not try to decrypt it.
+
 ## Ready-made image
 
-A build with FBE / metadata decryption (Trustonic TEE) is available in the
-[`ofrp-12.1-crypto-v2` release](https://github.com/ryu4nn/ofrp_X6532C/releases/tag/ofrp-12.1-crypto-v2):
+The DFE build is published as a GitHub release. The image is a 64 MiB
+`vendor_boot`:
 
 ```
 vendor_boot.img  67,108,864 bytes (exactly 64 MiB)
-sha256 c97427019e42d0abfc4329d294b4363dec84e1f800f9a228e461b4da622dd9c8
 ```
 
-v2 is v1 plus the VINTF manifests below; v1 booted, but `hwservicemanager` started
-before TWRP mounted the real `/vendor`, found no device manifest and rejected the
-keymaster/gatekeeper registrations, so metadata decryption had no TEE backend.
+See the release page for the current SHA256 and `SHA256SUMS`.
 
 ## Why recovery lives in `vendor_boot`
 
@@ -37,46 +39,49 @@ and the `vendorbootimage` target, not `recoveryimage`. The kernel stays in the
 `boot` partition and is **never touched**, so a Magisk Kitsune install in the
 `boot` ramdisk remains intact.
 
+The same `vendor_boot` also carries the Android first-stage fstab
+(`first_stage_ramdisk/fstab.mt6765`). Patching that file is what makes the
+device DFE on a normal Android boot, not just inside recovery. Because recovery
+and the fstab live in the same partition, the DFE patch persists across ROM
+flashes that do not overwrite `vendor_boot`.
+
+## What changed from the FBE build (crypto-v2)
+
+| | FBE build (crypto-v2) | DFE build (this tree) |
+|---|---|---|
+| `/data` fstab | `fileencryption=…,keydirectory=/metadata/vold/metadata_encryption` | flags removed (plain f2fs) |
+| Recovery decrypts `/data` | yes, via Trustonic TEE keymaster/gatekeeper | no decryption needed |
+| TEE stack in ramdisk | keymaster 4.1, gatekeeper 1.0, `mcDriverDaemon`, TA registry | removed |
+| `TW_INCLUDE_CRYPTO*` | true | removed |
+| `init.decrypt.rc` | imported by `init.recovery.mt6765.rc` | removed |
+| Android normal boot | encrypted (FBE + metadata) | unencrypted (DFE) |
+
+The VINTF manifests are kept (`system/etc/vintf/manifest.xml` and
+`vendor/etc/vintf/manifest.xml`); the vendor manifest is harmless and keeps the
+recovery build's `PRODUCT_ENFORCE_VINTF_MANIFEST` checks satisfied for the
+remaining HALs.
+
 ## Tree contents
 
 ```
 device/infinix/X6532C/
-├── BoardConfig.mk            numbers from the dump: header v4, base/offset, partition sizes
+├── BoardConfig.mk            numbers from the dump; OF_AUTO_DFE=1, no TW_INCLUDE_CRYPTO
 ├── device.mk                 Virtual A/B, dynamic partitions, fastbootd
 ├── twrp_X6532C.mk            twrp_X6532C product (lunch target)
 ├── AndroidProducts.mk
-├── vendorsetup.sh
-├── system.prop               getprop values from the device
+├── system.prop               display/USB props only (no crypto/TEE hints)
 ├── prebuilt/dtb.img          from vendor_boot (sha256 5f2bd3de...)
 └── recovery/root/
-    ├── init.recovery.mt6765.rc      from the device's vendor_boot + imports init.decrypt.rc
-    ├── init.decrypt.rc              starts the Trustonic TEE, keymaster, gatekeeper
-    ├── first_stage_ramdisk/fstab.mt6765
+    ├── init.recovery.mt6765.rc      from the device's vendor_boot
+    ├── first_stage_ramdisk/fstab.mt6765   /data encryption flags removed (DFE)
     ├── lib/modules/*.ko            156 modules, vermagic 5.10.237 (from the device)
-    ├── vendor/                     keymaster/gatekeeper services + libs + TA (32-bit)
-    │   └── etc/vintf/manifest.xml   stock vendor HAL manifest (keymaster 4.1, gatekeeper 1.0)
+    ├── vendor/
+    │   └── etc/vintf/manifest.xml   stock vendor HAL manifest
     └── system/etc/
-        ├── recovery.fstab, twrp.flags
+        ├── recovery.fstab           /data encryption flags removed (DFE)
+        ├── twrp.flags
         └── vintf/manifest.xml       AOSP framework HAL manifest
 ```
-
-`vendor/` holds the original binaries and libraries from this device's `/vendor`
-partition (Trustonic keymaster 4.1, gatekeeper 1.0, keymaster_attestation 1.1,
-`mcDriverDaemon`, `libMcClient`, the Trustonic TA registry). TWRP only mounts the
-real `/vendor` long enough to read props and unmounts it before decryption, so the
-TEE stack has to ship in the ramdisk. `mcDrvModule.ko` and `gpapi.ko` are
-`insmod`ed from `init.decrypt.rc` because TWRP's module loader runs after init.
-
-`vendor/etc/vintf/manifest.xml` is the stock vendor HAL manifest, copied verbatim.
-It is required, not decorative: this recovery is built with
-`PRODUCT_ENFORCE_VINTF_MANIFEST`, so `libhidlbase` compiles in
-`registerAsServiceInternal()`'s check and **refuses to register any HIDL service
-that is not declared as `hwbinder` in the VINTF manifest**. TWRP only mounts the
-real `/vendor` after init has already started the HALs, so without the manifest
-the keymaster and gatekeeper services fail to register, metadata decryption has
-no TEE backend and `/data` never mounts. The same reason applies to
-`system/etc/vintf/manifest.xml` for framework HALs; the recovery's own
-health/boot fragments come from TWRP's prebuilts.
 
 `recovery.fstab` and `twrp.flags` are hand-written, derived from the stock fstab
 but **corrected**:
@@ -99,22 +104,12 @@ tools/extract_from_device.sh dump/vendor_boot_b.img
 
 ## Building with GitHub Actions
 
-1. Create a new GitHub repository and push the contents of this folder (the
-   `dump/` folder is already git-ignored, do not upload it — it holds 240 MB of
-   personal device images):
-
-   ```bash
-   cd x6532-ofrp
-   git init -b main
-   git add .
-   git commit -m "device tree X6532C + OrangeFox workflow"
-   git remote add origin git@github.com:<username>/<repo>.git
-   git push -u origin main
-   ```
+1. Push the contents of this folder (the `dump/` folder is already git-ignored,
+   do not upload it — it holds personal device images).
 
 2. Open the **Actions** tab -> **Build OrangeFox for X6532C** -> **Run workflow**.
    - `fox_branch`: `12.1` (matches Android 12.1; do not pick 14.1 for this device)
-   - FBE decryption is always enabled (`TW_INCLUDE_CRYPTO := true` in `BoardConfig.mk`).
+   - The workflow exports `OF_AUTO_DFE=1` and `FOX_VARIANT=auto-dfe`.
 
 3. Wait. The OrangeFox source sync is about 45 GB (30-60 minutes), the build
    takes 40-90 minutes. The results land in **Artifacts**: `vendor_boot.img`,
@@ -130,6 +125,8 @@ export ALLOW_MISSING_DEPENDENCIES=true
 export FOX_BUILD_DEVICE=X6532C
 export FOX_AB_DEVICE=1
 export FOX_VIRTUAL_AB_DEVICE=1
+export OF_AUTO_DFE=1
+export FOX_VARIANT=auto-dfe
 export LC_ALL=C
 source build/envsetup.sh
 lunch twrp_X6532C-eng
@@ -150,8 +147,7 @@ tools/repack_vendor_boot.sh dump/vendor_boot_b.img \
 ## Flashing
 
 > Before flashing, make sure you have dumps of `boot_a`, `boot_b`,
-> `vendor_boot_a`, `vendor_boot_b`, `vbmeta_a` and `vbmeta_b`. They are already
-> in `dump/`.
+> `vendor_boot_a`, `vendor_boot_b`, `vbmeta_a` and `vbmeta_b`.
 >
 > The active slot on this device is **b**. The image may only go to
 > `vendor_boot_b`.
@@ -192,19 +188,33 @@ reboot recovery
 No other partition is written. If the read-back `sha256sum` differs, write again
 before rebooting.
 
-### After TWRP boots
+## Switching an encrypted device to DFE
+
+If `/data` is currently encrypted (stock or the previous FBE build), the DFE
+recovery cannot read it. That is expected: DFE means unencrypted `/data`.
+
+1. Back up everything you need (Format Data erases apps, photos and internal
+   storage).
+2. Flash the DFE `vendor_boot.img`.
+3. Boot recovery, then **Format Data** (Wipe -> Format Data, type `yes`).
+   Formatting `/data` removes the old FBE/metadata-encrypted filesystem.
+4. Reboot to system. Android now mounts `/data` unencrypted and does not
+   re-encrypt it.
+
+If you want to go back to an encrypted setup, restore the stock `vendor_boot`
+and Format Data again (or restore a stock/encrypted backup).
+
+## After TWRP boots
 
 ```bash
 adb shell mount | grep ' /data '     # must be f2fs, not empty
 adb shell ls /sdcard                 # /data/media contents must be visible
-adb shell ps -A | grep -E 'mobicore|keymaster|gatekeeper|keystore2'
+adb shell getprop ro.crypto.state    # expected: unencrypted
 ```
 
-If `/data` is not mounted, collect:
-`logcat -d | grep -iE 'keymaster|gatekeeper|mobicore|keystore|fscrypt'`,
-`dmesg | grep -iE 'mobicore|mcDrv'`, and `getprop | grep -i crypto`.
+DFE is active when `/data` mounts without any password prompt.
 
-### Rollback
+## Rollback
 
 ```bash
 # fastboot
@@ -222,17 +232,10 @@ X6532C firmware. That is why the partition dumps are kept first.
 
 ## Status / limitations
 
-- FBE v2 + metadata decryption (`/metadata` on `md_udc`, keydirectory
-  `/metadata/vold/metadata_encryption`) uses the Trustonic keymaster 4.1 running
-  from the ramdisk. `/data` should mount without a password because the key is
-  unwrapped through the TEE, not from a screen PIN.
-- If `/data` still does not mount, check from `adb shell` in recovery:
-  `ls -l /dev/mobicore*`, `ps -A | grep -E "mobicore|keymaster|gatekeeper|keystore2"`,
-  `getprop | grep -i crypto`, and
-  `logcat -d | grep -iE "keymaster|gatekeeper|mobicore|keystore|fscrypt"`.
-- Normal Android boot is unaffected: `first_stage_ramdisk/fstab.mt6765` and the
-  ramdisk modules stay stock, and the real `/vendor` partition masks the
-  ramdisk's `vendor/` when Android boots.
+- DFE: `/data` is unencrypted. No FBE/metadata decryption support is included.
+- Format Data is required once when coming from an encrypted ROM.
+- Normal Android boot uses the DFE fstab from this `vendor_boot`; a ROM that
+  overwrites `vendor_boot` will replace both recovery and the DFE fstab.
 - Vibration may not work (`regulator-vibrator.ko` loads, but TWRP needs
   `TW_NO_HAPTICS` if it crashes).
 - A completely black screen during recovery boot means a panel module did not

@@ -112,16 +112,15 @@ TW_LOAD_VENDOR_BOOT_MODULES := true
 BOARD_AVB_ENABLE := true
 BOARD_AVB_ALGORITHM := NONE
 
-# FBE + metadata decryption. /data is f2fs with
-# fileencryption=aes-256-xts:aes-256-cts:v2 and
-# keydirectory=/metadata/vold/metadata_encryption; /metadata (md_udc) is
-# wrappedkey, so the keys are sealed by the Trustonic TEE. The 32-bit keymaster
-# stack that unwraps them is shipped in recovery/root/vendor and started by
-# recovery/root/init.decrypt.rc, because TWRP unmounts the real /vendor before
-# decrypting.
-TW_INCLUDE_CRYPTO := true
-TW_INCLUDE_CRYPTO_FBE := true
-TW_USE_FSCRYPT_POLICY := 2
+# DFE (Disable Force Encryption). The /data lines in
+# recovery/root/first_stage_ramdisk/fstab.mt6765 and
+# recovery/root/system/etc/recovery.fstab have fileencryption= and
+# keydirectory= removed, so Android mounts /data unencrypted and TWRP does not
+# try to decrypt it. No TEE/keymaster stack is shipped. The first-stage fstab
+# lives in vendor_boot, which is also the recovery partition, so the patch
+# survives ROM flashes that do not overwrite vendor_boot.
+OF_AUTO_DFE := 1
+FOX_VARIANT := auto-dfe
 
 # VNDK
 BOARD_VNDK_VERSION := current

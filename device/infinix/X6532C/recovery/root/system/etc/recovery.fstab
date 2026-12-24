@@ -22,7 +22,7 @@ tr_product				/tr_product	erofs	ro										wait,slotselect,logical,nofail
 tr_preload				/tr_preload	erofs	ro										wait,slotselect,logical,nofail
 
 /dev/block/by-name/md_udc		/metadata	ext4	noatime,nosuid,nodev,discard							wait,check,formattable
-/dev/block/by-name/userdata		/data		f2fs	noatime,nosuid,nodev,discard,noflush_merge,fsync_mode=nobarrier,reserve_root=134217,resgid=1065,inlinecrypt	latemount,wait,check,quota,reservedsize=128M,formattable,resize,readahead_size_kb=512,checkpoint=fs,fileencryption=aes-256-xts:aes-256-cts:v2,keydirectory=/metadata/vold/metadata_encryption,sysfs_path=/sys/devices/platform/soc/11230000.mmc
+/dev/block/by-name/userdata		/data		f2fs	noatime,nosuid,nodev,discard,noflush_merge,fsync_mode=nobarrier,reserve_root=134217,resgid=1065,inlinecrypt	latemount,wait,check,quota,reservedsize=128M,formattable,resize,readahead_size_kb=512,checkpoint=fs,sysfs_path=/sys/devices/platform/soc/11230000.mmc
 
 /dev/block/by-name/tranfs		/tranfs		ext4	noatime,nosuid,nodev,noauto_da_alloc,discard					wait,check,formattable,nofail
 /dev/block/by-name/protect1		/mnt/vendor/protect_f	ext4	noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc		wait,check
