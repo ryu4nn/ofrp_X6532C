@@ -1,4 +1,8 @@
 on init
+    # init's mkdir does not create parents; /mnt/vendor is not in the ramdisk.
+    mkdir /mnt 0755 root root
+    mkdir /mnt/vendor 0771 system system
+    mkdir /mnt/vendor/persist 0771 system system
     setprop sys.usb.configfs 1
     setprop sys.usb.controller "musb-hdrc"
     setprop sys.usb.ffs.aio_compat 1
@@ -10,6 +14,23 @@ on fs && property:ro.debuggable=0
     start adbd
 
 on post-fs
+    # TWRP's own init.rc exports only the 64-bit paths; this device is 32-bit.
+    # Exporting here (rather than in on init) wins because init.rc's export
+    # runs after this file's on init section.
+    export LD_LIBRARY_PATH /system/lib:/vendor/lib:/vendor/lib/hw
+
+    # Wait for ueventd to publish the persist by-name node, then mount it.
+    exec -- /system/bin/sh -c "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -e /dev/block/by-name/persist ] && exit 0; sleep 0.2; done"
+    mount ext4 /dev/block/by-name/persist /mnt/vendor/persist rw
+    chown system system /mnt/vendor/persist
+    chmod 0771 /mnt/vendor/persist
+    restorecon /mnt/vendor/persist
+
+    mkdir /tranfs 0771 system system
+    mkdir /tranfs/startPara 0771 system system
+    chown system system /tranfs/startPara
+    chmod 0777 /tranfs/startPara
+
     # Support A/B feature for emmc boot region
     symlink /dev/block/sda /dev/block/mmcblk0boot0
     symlink /dev/block/sdb /dev/block/mmcblk0boot1
