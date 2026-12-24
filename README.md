@@ -56,6 +56,20 @@ flashes that do not overwrite `vendor_boot`.
 | `init.decrypt.rc` | imported by `init.recovery.mt6765.rc` | removed |
 | Android normal boot | encrypted (FBE + metadata) | unencrypted (DFE) |
 
+One extra detail: `vold` (second stage) reads `/vendor/etc/fstab.mt6765`
+before `/first_stage_ramdisk/fstab.mt6765`, and the vendor partition is a
+read-only erofs image. The first-stage fstab therefore bind-mounts its own
+patched copy over `/vendor/etc/fstab.mt6765`:
+
+```
+/first_stage_ramdisk/fstab.mt6765 /vendor/etc/fstab.mt6765 none bind first_stage_mount,nofail
+```
+
+The bind runs after `/vendor` is mounted and survives the switch to `/system`.
+`nofail` keeps a failed bind from aborting first-stage mount; if it ever fails,
+the device simply falls back to the stock (encrypted) vendor fstab instead of
+bootlooping.
+
 The VINTF manifests are kept (`system/etc/vintf/manifest.xml` and
 `vendor/etc/vintf/manifest.xml`); the vendor manifest is harmless and keeps the
 recovery build's `PRODUCT_ENFORCE_VINTF_MANIFEST` checks satisfied for the

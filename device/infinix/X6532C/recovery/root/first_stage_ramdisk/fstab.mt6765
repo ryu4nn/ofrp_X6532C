@@ -26,6 +26,12 @@ vendor /vendor erofs ro wait,avb,logical,first_stage_mount,slotselect
 vendor /vendor ext4 ro wait,avb,logical,first_stage_mount,slotselect
 
 
+# DFE: vold (second stage) prefers /vendor/etc/fstab.mt6765 over
+# /first_stage_ramdisk/fstab.mt6765. Bind our patched fstab over the
+# read-only erofs vendor file so vold also sees /data without encryption.
+# nofail keeps a failed bind from aborting first-stage mount.
+/first_stage_ramdisk/fstab.mt6765 /vendor/etc/fstab.mt6765 none bind first_stage_mount,nofail
+
 
 product /product erofs ro wait,avb,logical,first_stage_mount,slotselect
 
