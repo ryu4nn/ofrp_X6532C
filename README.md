@@ -13,14 +13,12 @@ unencrypted and recovery does not try to decrypt it.
 
 ## Ready-made image
 
-The DFE build is published as a GitHub release. The image is a 64 MiB
-`vendor_boot`:
+Released as [`ofrp-12.1-dfe-v1`](https://github.com/ryu4nn/ofrp_X6532C/releases/tag/ofrp-12.1-dfe-v1):
 
 ```
 vendor_boot.img  67,108,864 bytes (exactly 64 MiB)
+sha256 2af2c6ffd7e77483eacd95cdb287f5af64acf1506d73d1ba716a63bbbd7628e2
 ```
-
-See the release page for the current SHA256 and `SHA256SUMS`.
 
 ## Why recovery lives in `vendor_boot`
 
